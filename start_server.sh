@@ -8,7 +8,7 @@ echo "Starting vLLM server with model: $MODEL"
 echo "API will be available at: http://localhost:$PORT/v1"
 echo ""
 
-/opt/conda/envs/myenv/bin/vllm serve "$MODEL" \
+vllm serve "$MODEL" \
     --port $PORT \
     --host 0.0.0.0 \
     --tokenizer_mode mistral \

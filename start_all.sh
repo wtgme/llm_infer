@@ -2,17 +2,14 @@
 # Auto-started by docker-compose on container boot.
 # Starts vLLM server + Web UI in the background.
 
-PYTHON=/opt/conda/envs/myenv/bin/python
-VLLM=/opt/conda/envs/myenv/bin/vllm
+PYTHON=python
+VLLM=vllm
 WORKDIR=/home/jovyan/work/llms
 MODEL="mistralai/Mistral-Small-3.2-24B-Instruct-2506"
 
-# Guard: skip if env not yet set up (first-time container)
-if [ ! -f "$VLLM" ]; then
-    echo "[start_all] conda env not found at /home/jovyan/envs/myenv — skipping vLLM startup." \
-        > $WORKDIR/startup.log
-    echo "[start_all] Run: conda create --prefix /home/jovyan/envs/myenv --clone /opt/conda/envs/myenv" \
-        >> $WORKDIR/startup.log
+# Guard: skip if vllm not available
+if ! command -v $VLLM &> /dev/null; then
+    echo "[start_all] vllm not found — skipping vLLM startup." > $WORKDIR/startup.log
     exit 0
 fi
 

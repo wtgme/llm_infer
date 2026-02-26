@@ -4,7 +4,7 @@ A local chat web interface for [vLLM](https://github.com/vllm-project/vllm), run
 
 ## Requirements
 
-- Conda environment at `/opt/conda/envs/myenv` with `vllm` and `uvicorn` installed
+- `python` and `vllm` available in your `$PATH` (activate your conda/virtual env before running)
 - GPU with sufficient VRAM (model uses ~92% GPU memory utilization)
 
 ## Quick Start
@@ -35,7 +35,7 @@ API available at `http://localhost:8000/v1` (OpenAI-compatible).
 **Web UI only** (if vLLM is already running):
 
 ```bash
-/opt/conda/envs/myenv/bin/python webui.py
+python webui.py
 ```
 
 ## Web UI Features
@@ -48,4 +48,4 @@ API available at `http://localhost:8000/v1` (OpenAI-compatible).
 
 `start_all.sh` is designed to be called by `docker-compose` on container startup. It waits up to 120 seconds for the vLLM server to become ready before launching the web UI.
 
-If the conda environment is not yet set up, it exits gracefully with instructions in `startup.log`.
+If `vllm` is not found in `$PATH`, it exits gracefully with a message in `startup.log`.
