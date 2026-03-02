@@ -335,6 +335,7 @@ HTML_PAGE = """<!DOCTYPE html>
   <div class="header-controls">
     <div id="model-badge">loading…</div>
     <button class="btn-icon" onclick="toggleSettings()" title="Settings">⚙</button>
+    <button class="btn-icon" onclick="saveChat()" title="Save conversation">💾</button>
     <button class="btn-icon" onclick="clearChat()" title="New chat">✦</button>
   </div>
 </header>
@@ -366,15 +367,15 @@ You cannot perform web searches or access external URLs. If the user references 
 You cannot read or transcribe audio files or videos. You can read images if they are shared directly in the chat.</textarea>
   </div>
   <div class="setting-group">
-    <label>Temperature <span id="temp-val">0.15</span></label>
-    <input type="range" id="temperature" min="0" max="2" step="0.05" value="0.15"
+    <label>Temperature <span id="temp-val">0</span></label>
+    <input type="range" id="temperature" min="0" max="2" step="0.05" value="0"
       oninput="document.getElementById('temp-val').textContent=this.value">
     <div class="range-row"><span>precise</span><span>creative</span></div>
     <!-- Mistral-Small-3.2 recommended temperature: 0.15 -->
   </div>
   <div class="setting-group">
-    <label>Max Tokens <span id="tok-val">512</span></label>
-    <input type="range" id="max-tokens" min="64" max="2048" step="64" value="512"
+    <label>Max Tokens <span id="tok-val">1024</span></label>
+    <input type="range" id="max-tokens" min="64" max="2048" step="64" value="1024"
       oninput="document.getElementById('tok-val').textContent=this.value">
     <div class="range-row"><span>64</span><span>2048</span></div>
   </div>
@@ -402,15 +403,22 @@ You cannot read or transcribe audio files or videos. You can read images if they
     <button id="send-btn" onclick="sendMessage()">▶</button>
   </div>
   <div class="input-footer">
-    <span>Enter to send &nbsp;·&nbsp; Shift+Enter for new line</span>
+    <span>Enter to send &nbsp;·&nbsp; Shift+Enter for new line &nbsp;·&nbsp; ↑↓ navigate message history</span>
     <span id="status-text"></span>
   </div>
 </div>
 
 <script>
-let history = [];
+let history = JSON.parse(localStorage.getItem('chat_history') || '[]');
 let modelId = '';
 let generating = false;
+let inputHistory = history.filter(m => m.role === 'user').map(m => m.content);
+let inputHistoryIdx = -1;
+let inputDraft = '';
+
+function persistHistory() {
+  localStorage.setItem('chat_history', JSON.stringify(history));
+}
 
 // ── Boot ───────────────────────────────────────────────────────────────────
 async function init() {
@@ -434,6 +442,14 @@ async function init() {
     document.getElementById('model-badge').textContent = 'server offline';
     document.getElementById('status-text').textContent = '⚠ Cannot reach vLLM';
   }
+
+  // Re-render any persisted messages
+  if (history.length) {
+    for (const msg of history) {
+      const bubble = addMessage(msg.role === 'user' ? 'user' : 'bot', '');
+      bubble.innerHTML = msg.role === 'user' ? escHtml(msg.content) : renderMarkdown(msg.content);
+    }
+  }
 }
 
 // ── UI helpers ────────────────────────────────────────────────────────────
@@ -455,6 +471,7 @@ document.getElementById('sys-prompt').addEventListener('input', function() {
 
 function clearChat() {
   history = [];
+  localStorage.removeItem('chat_history');
   const m = document.getElementById('messages');
   m.innerHTML = `<div id="empty">
     <div class="big-icon">⚡</div>
@@ -467,6 +484,24 @@ function clearChat() {
       <div class="chip" onclick="sendSuggestion(this)">Fun fact about space</div>
     </div>
   </div>`;
+}
+
+function saveChat() {
+  if (!history.length) { setStatus('Nothing to save.'); setTimeout(() => setStatus(''), 2000); return; }
+  const payload = {
+    timestamp: new Date().toISOString(),
+    model: modelId,
+    system_prompt: document.getElementById('sys-prompt').value.trim(),
+    temperature: parseFloat(document.getElementById('temperature').value),
+    max_tokens: parseInt(document.getElementById('max-tokens').value),
+    messages: history,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `chat-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
 function sendSuggestion(el) {
@@ -528,6 +563,9 @@ async function sendMessage() {
   const maxTokens = parseInt(document.getElementById('max-tokens').value);
 
   history.push({ role: 'user', content: text });
+  inputHistory.push(text);
+  inputHistoryIdx = -1;
+  inputDraft = '';
   addMessage('user', text);
 
   const bubble = addMessage('bot');
@@ -591,6 +629,7 @@ async function sendMessage() {
   } finally {
     cursor.remove();
     if (fullText) history.push({ role: 'assistant', content: fullText });
+    persistHistory();
     generating = false;
     document.getElementById('send-btn').disabled = false;
     setStatus('');
@@ -605,6 +644,23 @@ ta.addEventListener('input', () => {
 });
 ta.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  if (e.key === 'ArrowUp' && !e.shiftKey) {
+    if (inputHistory.length === 0) return;
+    e.preventDefault();
+    if (inputHistoryIdx === -1) inputDraft = ta.value;
+    inputHistoryIdx = Math.min(inputHistoryIdx + 1, inputHistory.length - 1);
+    ta.value = inputHistory[inputHistory.length - 1 - inputHistoryIdx];
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+  }
+  if (e.key === 'ArrowDown' && !e.shiftKey) {
+    if (inputHistoryIdx === -1) return;
+    e.preventDefault();
+    inputHistoryIdx--;
+    ta.value = inputHistoryIdx === -1 ? inputDraft : inputHistory[inputHistory.length - 1 - inputHistoryIdx];
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+  }
 });
 
 init();
